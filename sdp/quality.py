@@ -23,6 +23,9 @@ RULES: list[tuple[str, str]] = [
 
 
 def _reason_column() -> Column:
+    # Builds one nested expression: WHEN NOT rule1 THEN 'reason1' ELSE (WHEN NOT rule2 THEN 'reason2' ELSE ...).
+    # Iterating the rules in reverse makes rule 1 the outermost test, so the FIRST failing rule names the reason.
+    # coalesce(..., False): a rule that evaluates to NULL (e.g. comparing a NULL value) counts as failed.
     expr = None
     for reason, ok in reversed(RULES):          # first failing rule wins
         cond = ~F.coalesce(F.expr(ok), F.lit(False))

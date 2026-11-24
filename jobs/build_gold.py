@@ -24,6 +24,8 @@ def main() -> None:
         MERGE INTO {SETTINGS.table('gold', 'device_metric_hourly')} t
         USING fresh_gold s
         ON t.device_id = s.device_id AND t.metric = s.metric AND t.hour = s.hour
+        -- an hour that already exists is REPLACED with the freshly computed numbers (late events included),
+        -- a new hour is inserted: re-running gives the same table, so the job is idempotent
         WHEN MATCHED THEN UPDATE SET *
         WHEN NOT MATCHED THEN INSERT *
     """)

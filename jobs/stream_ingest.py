@@ -21,6 +21,8 @@ from sdp.transforms import bronze_to_silver, to_bronze
 
 def write_batch(batch: DataFrame, batch_id: int) -> None:
     spark = batch.sparkSession
+    # persist(): the same bronze rows feed three MERGEs and the counts below; without caching, Spark would
+    # re-read the batch from Kafka for each one.
     bronze = to_bronze(batch).persist()
     if bronze.isEmpty():
         bronze.unpersist()
@@ -32,6 +34,8 @@ def write_batch(batch: DataFrame, batch_id: int) -> None:
         ON t.topic = s.topic AND t.kafka_partition = s.kafka_partition AND t.kafka_offset = s.kafka_offset
         WHEN NOT MATCHED THEN INSERT *
     """)
+    # (topic, partition, offset) uniquely identifies a Kafka record, so re-processing the same record is a no-op.
+    # Silver is keyed by the business id (event_id) instead, which also absorbs producer resends.
     silver, rejects = bronze_to_silver(bronze)
     rejects.createOrReplaceTempView("incoming_rejects")
     spark.sql(f"""
@@ -64,6 +68,9 @@ def main() -> None:
               .option("maxOffsetsPerTrigger", SETTINGS.max_offsets_per_trigger)
               .option("failOnDataLoss", "false")
               .load())
+    # The checkpoint stores which Kafka offsets are done, so a restart resumes where it stopped. foreachBatch gives
+    # us a normal DataFrame per micro-batch, which is what allows MERGE (not possible on a plain streaming sink).
+    # Trigger: availableNow = process everything available then stop (CI, backfills); processingTime = run forever.
     writer = (source.writeStream.foreachBatch(write_batch)
               .option("checkpointLocation", f"{SETTINGS.checkpoint_dir}/stream_ingest")
               .queryName("telemetry-ingest"))

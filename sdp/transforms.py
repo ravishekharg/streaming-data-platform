@@ -36,6 +36,8 @@ def parse(bronze_df: DataFrame) -> DataFrame:
 
 def dedupe_latest(df: DataFrame) -> DataFrame:
     """Keep one row per event_id inside a micro-batch (the producer may resend). Highest offset wins."""
+    # Window function: group rows by event_id, number them newest-offset-first, keep number 1. This removes
+    # duplicates INSIDE one micro-batch; duplicates across batches are handled by the MERGE on event_id.
     w = Window.partitionBy("event_id").orderBy(F.col("kafka_partition").desc(), F.col("kafka_offset").desc())
     return df.withColumn("_rn", F.row_number().over(w)).where("_rn = 1").drop("_rn")
 
@@ -52,6 +54,7 @@ def bronze_to_silver(bronze_df: DataFrame) -> tuple[DataFrame, DataFrame]:
 
 def hourly_aggregates(silver_df: DataFrame) -> DataFrame:
     """Silver -> gold: per device, metric and hour. percentile_approx keeps it cheap on large data."""
+    # Grouped by EVENT time (when the reading happened), not ingest time, so a late reading lands in its real hour.
     return (silver_df
             .groupBy("device_id", "site", "metric", F.date_trunc("hour", "event_ts").alias("hour"))
             .agg(F.count("*").alias("samples"),

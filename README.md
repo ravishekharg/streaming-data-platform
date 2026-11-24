@@ -61,7 +61,7 @@ expires every older snapshot and checks every remaining one. Checked from outsid
 
 Snapshot expiry deleted the data files only the old snapshots referenced. Orphan removal (for files of writes that
 never committed) is attempted through Iceberg's Action API and was skipped in this setup; the report says so.
-Kafka keeps the records until its retention runs out (see [`docs/architecture.md`](docs/architecture.md#4-erasure-deleting-data-from-an-immutable-lake)).
+Kafka keeps the records until its retention runs out (see [`docs/architecture.md`](docs/architecture.md#4-erasure-deleting-data-from-an-immutable-lake). Code walkthrough for explaining it: [`docs/code-walkthrough.md`](docs/code-walkthrough.md).).
 
 ## What it demonstrates
 
